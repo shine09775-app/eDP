@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CPAC eDP — DP Signing Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="dp_data.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body { font-family: 'Sarabun', sans-serif; margin: 0; background: #f1f5f9; color: #0f172a; }
+  select, input, button { font-family: 'Sarabun', sans-serif; }
+  .grp-btn.active  { background: #1e293b; color: #fff; }
+  .grp-btn:not(.active) { background: #fff; color: #475569; }
+  .grp-btn:not(.active):hover { background: #f8fafc; }
+  #loading { position:fixed; inset:0; background:rgba(255,255,255,0.95); display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:100; }
+  .spinner { width:40px; height:40px; border:4px solid #e2e8f0; border-top-color:#2563eb; border-radius:50%; animation:spin 0.8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .badge-sda   { background:#dbeafe; color:#1d4ed8; }
+  .badge-paper { background:#fef3c7; color:#b45309; }
+  .badge-edp   { background:#d1fae5; color:#065f46; }
+  tr:hover td  { background:#f8fafc; }
+  .filter-label { font-size:11px; color:#94a3b8; white-space:nowrap; }
+  select.f-sel { font-size:13px; border:1px solid #cbd5e1; border-radius:6px; padding:5px 8px; background:#fff; min-width:110px; }
+  select.f-sel:focus { border-color:#3b82f6; outline:none; box-shadow:0 0 0 2px #bfdbfe; }
+</style>
+</head>
+<body class="min-h-screen">
+
+<!-- Loading -->
+<div id="loading">
+  <div class="spinner mb-4"></div>
+  <p class="text-slate-600 font-medium">กำลังโหลดข้อมูล DP...</p>
+  <p class="text-slate-400 text-sm mt-1">234,556 รายการ</p>
+</div>
+
+<!-- HEADER -->
+<header class="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between sticky top-0 z-10 shadow-sm">
+  <div class="flex items-center gap-3">
+    <div class="w-8 h-8 bg-blue-600 rounded flex items-center justify-center flex-shrink-0">
+      <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+      </svg>
+    </div>
+    <div>
+      <h1 class="text-base font-bold text-slate-900 leading-tight">CPAC eDP — DP Signing Tracker</h1>
+      <p class="text-xs text-slate-400">ข้อมูล ณ วันที่ 5 พ.ค. 2569 &nbsp;|&nbsp; DP เดือน มี.ค. 2569</p>
+    </div>
+  </div>
+  <div class="flex items-center gap-2 text-xs font-semibold">
+    <span class="px-2 py-1 rounded badge-sda">SDA (Mobile)</span>
+    <span class="px-2 py-1 rounded badge-paper">Paper (DP_SCAN / NoSign)</span>
+    <span class="px-2 py-1 rounded badge-edp">EDP</span>
+  </div>
+</header>
+
+<!-- FILTER BAR -->
+<div class="bg-white border-b border-slate-200 px-6 py-2.5 flex flex-wrap gap-x-3 gap-y-2 items-center">
+
+  <!-- Organization cascade: Division → Dept → Section → Plant -->
+  <div class="flex items-center gap-1.5">
+    <span class="filter-label">Division</span>
+    <select id="f-div" class="f-sel" style="min-width:130px">
+      <option value="">ทั้งหมด</option>
+    </select>
+  </div>
+  <div class="text-slate-300 text-sm">›</div>
+  <div class="flex items-center gap-1.5">
+    <span class="filter-label">Dept</span>
+    <select id="f-dept" class="f-sel" style="min-width:120px">
+      <option value="">ทั้งหมด</option>
+    </select>
+  </div>
+  <div class="text-slate-300 text-sm">›</div>
+  <div class="flex items-center gap-1.5">
+    <span class="filter-label">Section</span>
+    <select id="f-sect" class="f-sel" style="min-width:140px">
+      <option value="">ทั้งหมด</option>
+    </select>
+  </div>
+  <div class="text-slate-300 text-sm">›</div>
+  <div class="flex items-center gap-1.5">
+    <span class="filter-label">Plant</span>
+    <select id="f-plant" class="f-sel" style="min-width:120px">
+      <option value="">ทั้งหมด</option>
+    </select>
+  </div>
+
+  <div class="w-px h-5 bg-slate-200 mx-1"></div>
+
+  <!-- Customer / Site -->
+  <div class="flex items-center gap-1.5">
+    <span class="filter-label">Customer</span>
+    <select id="f-cust" class="f-sel" style="min-width:170px;max-width:200px">
+      <option value="">ทั้งหมด</option>
+    </select>
+  </div>
+  <div class="flex items-center gap-1.5">
+    <span class="filter-label">Site</span>
+    <input id="f-site" list="site-list" placeholder="พิมพ์ค้นหา..." style="font-size:13px;border:1px solid #cbd5e1;border-radius:6px;padding:5px 8px;min-width:150px;" class="focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100">
+    <datalist id="site-list"></datalist>
+    <button id="clear-site" class="text-slate-400 hover:text-slate-700 text-lg leading-none" title="ล้าง">×</button>
+  </div>
+
+  <!-- Doc type toggle -->
+  <div class="ml-auto flex items-center gap-1.5">
+    <span class="filter-label">ประเภท DP</span>
+    <div class="flex rounded border border-slate-300 overflow-hidden text-sm">
+      <button data-grp="all"   class="grp-btn active px-3 py-1.5 font-medium border-r border-slate-300">ทั้งหมด</button>
+      <button data-grp="sda"   class="grp-btn px-3 py-1.5 font-medium border-r border-slate-300">SDA</button>
+      <button data-grp="paper" class="grp-btn px-3 py-1.5 font-medium border-r border-slate-300">Paper</button>
+      <button data-grp="edp"   class="grp-btn px-3 py-1.5 font-medium">EDP</button>
+    </div>
+  </div>
+</div>
+
+<!-- KPI CARDS -->
+<div class="grid grid-cols-2 lg:grid-cols-5 gap-3 px-6 pt-4 pb-3">
+  <div class="bg-white rounded-lg p-4 shadow-sm border border-slate-200">
+    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wide">DP ทั้งหมด</p>
+    <p id="kpi-total" class="text-3xl font-bold text-slate-900 mt-1.5 tabular-nums">—</p>
+    <div class="flex flex-wrap gap-1 mt-1.5">
+      <span id="kpi-n-sda"   class="text-xs badge-sda   px-1.5 py-0.5 rounded font-medium">SDA: —</span>
+      <span id="kpi-n-paper" class="text-xs badge-paper px-1.5 py-0.5 rounded font-medium">Paper: —</span>
+      <span id="kpi-n-edp"   class="text-xs badge-edp   px-1.5 py-0.5 rounded font-medium">EDP: —</span>
+    </div>
+  </div>
+  <div class="bg-white rounded-lg p-4 shadow-sm border border-red-100">
+    <p class="text-xs font-semibold text-red-400 uppercase tracking-wide">⚠ ยังไม่ลงนาม</p>
+    <p id="kpi-unsigned" class="text-3xl font-bold text-red-600 mt-1.5 tabular-nums">—</p>
+    <div class="flex gap-1.5 mt-1.5">
+      <span id="kpi-unsigned-pct" class="text-xs bg-red-50 text-red-500 px-1.5 py-0.5 rounded font-semibold">—%</span>
+      <span id="kpi-avg-unsigned" class="text-xs text-slate-400 self-center">เฉลี่ย — วัน</span>
+    </div>
+  </div>
+  <div class="bg-white rounded-lg p-4 shadow-sm border border-green-100">
+    <p class="text-xs font-semibold text-green-500 uppercase tracking-wide">✓ ลงนามแล้ว</p>
+    <p id="kpi-signed" class="text-3xl font-bold text-green-600 mt-1.5 tabular-nums">—</p>
+    <div class="flex gap-1.5 mt-1.5">
+      <span id="kpi-signed-pct" class="text-xs bg-green-50 text-green-600 px-1.5 py-0.5 rounded font-semibold">—%</span>
+    </div>
+  </div>
+  <div class="bg-white rounded-lg p-4 shadow-sm border border-blue-100">
+    <p class="text-xs font-semibold text-blue-400 uppercase tracking-wide">เฉลี่ยวันลงนาม</p>
+    <p id="kpi-avgdays" class="text-3xl font-bold text-blue-600 mt-1.5 tabular-nums">—</p>
+    <p class="text-xs text-slate-400 mt-1.5">วัน (signed − dp_date)</p>
+  </div>
+  <div class="bg-white rounded-lg p-4 shadow-sm border border-slate-200">
+    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wide">เฉลี่ยวัน (ไม่ลง)</p>
+    <p id="kpi-avg-un-big" class="text-3xl font-bold text-orange-500 mt-1.5 tabular-nums">—</p>
+    <p class="text-xs text-slate-400 mt-1.5">วัน นับจากออก DP</p>
+  </div>
+</div>
+
+<!-- CHARTS -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 px-6 pb-4">
+  <div class="bg-white rounded-lg shadow-sm border border-slate-200 p-5">
+    <div class="flex items-start justify-between mb-3">
+      <div>
+        <h2 class="text-sm font-bold text-slate-800">DP ยังไม่ได้ลงนาม</h2>
+        <p class="text-xs text-slate-400 mt-0.5">จำนวนวันนับจากออก DP จนถึงวันนี้ (5 พ.ค. 2569)</p>
+      </div>
+      <span id="unsigned-count-badge" class="text-xs font-bold text-red-600 bg-red-50 px-2 py-1 rounded whitespace-nowrap">— รายการ</span>
+    </div>
+    <canvas id="chart-unsigned"></canvas>
+  </div>
+  <div class="bg-white rounded-lg shadow-sm border border-slate-200 p-5">
+    <div class="flex items-start justify-between mb-3">
+      <div>
+        <h2 class="text-sm font-bold text-slate-800">DP ที่ลงนามแล้ว</h2>
+        <p class="text-xs text-slate-400 mt-0.5">จำนวนวัน (signed_date − dp_date) ตั้งแต่ออก DP จนลูกค้าเซ็น</p>
+      </div>
+      <span id="signed-count-badge" class="text-xs font-bold text-green-600 bg-green-50 px-2 py-1 rounded whitespace-nowrap">— รายการ</span>
+    </div>
+    <canvas id="chart-signed"></canvas>
+  </div>
+</div>
+
+<!-- SUMMARY TABLE -->
+<div class="px-6 pb-8">
+  <div class="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
+    <div class="px-5 py-3 border-b border-slate-200 flex items-center justify-between">
+      <h2 class="text-sm font-bold text-slate-800">สรุปตาม <span id="table-level" class="text-blue-600">Division</span></h2>
+      <p class="text-xs text-slate-400">เรียงตามยังไม่ลงนาม มาก→น้อย</p>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="bg-slate-50 text-xs border-b border-slate-200">
+            <th class="text-left px-4 py-3 font-semibold text-slate-600">ชื่อ</th>
+            <th class="text-right px-4 py-3 font-semibold text-slate-600">DP ทั้งหมด</th>
+            <th class="text-right px-4 py-3 font-semibold text-red-500">ยังไม่ลงนาม</th>
+            <th class="text-right px-4 py-3 font-semibold text-blue-500">SDA ไม่ลง</th>
+            <th class="text-right px-4 py-3 font-semibold text-amber-500">Paper ไม่ลง</th>
+            <th class="text-right px-4 py-3 font-semibold text-emerald-600">EDP ไม่ลง</th>
+            <th class="text-right px-4 py-3 font-semibold text-green-600">ลงนามแล้ว</th>
+            <th class="text-right px-4 py-3 font-semibold text-slate-600">% ลงนาม</th>
+            <th class="text-right px-4 py-3 font-semibold text-blue-600">เฉลี่ยวัน</th>
+          </tr>
+        </thead>
+        <tbody id="summary-table"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── Data ────────────────────────────────────────────────────────────────────
+// record layout: [div(0), dept(1), sect(2), plant(3), grp(4), cust(5), site(6), du(7), ds(8)]
+// grp: 0=SDA, 1=Paper, 2=EDP
+const D  = DP_DATA.d;
+const DV = DP_DATA.dv, DE = DP_DATA.de, SE = DP_DATA.se;
+const PL = DP_DATA.pl, CU = DP_DATA.cu, SI = DP_DATA.si;
+const [FDV,FDE,FSE,FPL,FGR,FCU,FSI,FDU,FDS] = [0,1,2,3,4,5,6,7,8];
+
+// ─── State ───────────────────────────────────────────────────────────────────
+const state = { div:'', dept:'', sect:'', plant:'', cust:'', site:'', grp:'all' };
+let chartU = null, chartS = null;
+
+// ─── Precomputed cascade maps ─────────────────────────────────────────────────
+const divDepts = {};       // divName → Set(deptName)
+const divDeptSects = {};   // "div||dept" → Set(sectName)
+const divDeptSectPlants={}; // "div||dept||sect" → Set(plantName)
+const allDivs = new Set(), allCusts = new Set(), allSites = new Set();
+
+function precompute() {
+  D.forEach(r => {
+    const dv = DV[r[FDV]], de = DE[r[FDE]], se = SE[r[FSE]], pl = PL[r[FPL]];
+    allDivs.add(dv); allCusts.add(CU[r[FCU]]); allSites.add(SI[r[FSI]]);
+    if (!divDepts[dv]) divDepts[dv] = new Set();
+    divDepts[dv].add(de);
+    const k1 = dv+'||'+de;
+    if (!divDeptSects[k1]) divDeptSects[k1] = new Set();
+    divDeptSects[k1].add(se);
+    const k2 = k1+'||'+se;
+    if (!divDeptSectPlants[k2]) divDeptSectPlants[k2] = new Set();
+    divDeptSectPlants[k2].add(pl);
+  });
+}
+
+// ─── Populate helpers ─────────────────────────────────────────────────────────
+function populateSelect(id, values, placeholder) {
+  const sel = document.getElementById(id);
+  sel.innerHTML = `<option value="">${placeholder}</option>`;
+  [...values].sort((a,b) => (a||'').localeCompare(b||'','th')).forEach(v => {
+    const o = document.createElement('option');
+    o.value = o.text = v||'';
+    sel.appendChild(o);
+  });
+}
+
+function initFilters() {
+  precompute();
+  populateSelect('f-div',  allDivs,  'ทุก Division');
+  populateSelect('f-cust', allCusts, 'ทุก Customer');
+  const sl = document.getElementById('site-list');
+  [...allSites].slice(0,2000).forEach(s => {
+    const o = document.createElement('option'); o.value = s; sl.appendChild(o);
+  });
+  refreshDeptOptions();
+  refreshSectOptions();
+  refreshPlantOptions();
+}
+
+function refreshDeptOptions() {
+  let depts;
+  if (state.div) {
+    depts = divDepts[state.div] || new Set();
+  } else {
+    depts = new Set(Object.values(divDepts).flatMap(s => [...s]));
+  }
+  populateSelect('f-dept', depts, 'ทุก Dept');
+}
+
+function refreshSectOptions() {
+  let sects;
+  if (state.div && state.dept) {
+    sects = divDeptSects[state.div+'||'+state.dept] || new Set();
+  } else if (state.div) {
+    sects = new Set(
+      Object.entries(divDeptSects)
+        .filter(([k]) => k.startsWith(state.div+'||'))
+        .flatMap(([,v]) => [...v])
+    );
+  } else if (state.dept) {
+    sects = new Set(
+      Object.entries(divDeptSects)
+        .filter(([k]) => k.split('||')[1] === state.dept)
+        .flatMap(([,v]) => [...v])
+    );
+  } else {
+    sects = new Set(Object.values(divDeptSects).flatMap(s => [...s]));
+  }
+  populateSelect('f-sect', sects, 'ทุก Section');
+}
+
+function refreshPlantOptions() {
+  let plants;
+  if (state.div && state.dept && state.sect) {
+    plants = divDeptSectPlants[state.div+'||'+state.dept+'||'+state.sect] || new Set();
+  } else {
+    const prefix = [state.div, state.dept, state.sect].filter(Boolean);
+    plants = new Set(
+      Object.entries(divDeptSectPlants)
+        .filter(([k]) => {
+          const parts = k.split('||');
+          if (state.div  && parts[0] !== state.div)  return false;
+          if (state.dept && parts[1] !== state.dept) return false;
+          if (state.sect && parts[2] !== state.sect) return false;
+          return true;
+        })
+        .flatMap(([,v]) => [...v])
+    );
+  }
+  populateSelect('f-plant', plants, 'ทุก Plant');
+}
+
+// ─── Filter ───────────────────────────────────────────────────────────────────
+function getFiltered() {
+  const { div, dept, sect, plant, cust, site, grp } = state;
+  return D.filter(r => {
+    if (div   && DV[r[FDV]] !== div)   return false;
+    if (dept  && DE[r[FDE]] !== dept)  return false;
+    if (sect  && SE[r[FSE]] !== sect)  return false;
+    if (plant && PL[r[FPL]] !== plant) return false;
+    if (cust  && CU[r[FCU]] !== cust)  return false;
+    if (site  && SI[r[FSI]] !== site)  return false;
+    if (grp === 'sda'   && r[FGR] !== 0) return false;
+    if (grp === 'paper' && r[FGR] !== 1) return false;
+    if (grp === 'edp'   && r[FGR] !== 2) return false;
+    return true;
+  });
+}
+
+// ─── Buckets ─────────────────────────────────────────────────────────────────
+const U_BUCKETS = [[0,7],[8,14],[15,21],[22,30],[31,45],[46,60],[61,9999]];
+const U_LABELS  = ['≤7 วัน','8-14 วัน','15-21 วัน','22-30 วัน','31-45 วัน','46-60 วัน','>60 วัน'];
+const S_BUCKETS = [[0,0],[1,1],[2,3],[4,7],[8,14],[15,30],[31,9999]];
+const S_LABELS  = ['วันเดียวกัน','1 วัน','2-3 วัน','4-7 วัน','8-14 วัน','15-30 วัน','>30 วัน'];
+
+function getBucket(val, buckets) {
+  for (let i = 0; i < buckets.length; i++)
+    if (val >= buckets[i][0] && val <= buckets[i][1]) return i;
+  return buckets.length - 1;
+}
+
+function fmt(n) {
+  if (n === null || n === undefined || (typeof n === 'number' && isNaN(n))) return '—';
+  return Math.round(n).toLocaleString('th-TH');
+}
+
+// ─── Main update ──────────────────────────────────────────────────────────────
+function updateAll() {
+  const data     = getFiltered();
+  const unsigned = data.filter(r => r[FDS] === null || r[FDS] === undefined);
+  const signed   = data.filter(r => r[FDS] !== null && r[FDS] !== undefined);
+  const nSDA     = data.filter(r => r[FGR] === 0).length;
+  const nPaper   = data.filter(r => r[FGR] === 1).length;
+  const nEDP     = data.filter(r => r[FGR] === 2).length;
+  const total    = data.length;
+
+  // KPIs
+  document.getElementById('kpi-total').textContent        = fmt(total);
+  document.getElementById('kpi-n-sda').textContent        = `SDA: ${fmt(nSDA)}`;
+  document.getElementById('kpi-n-paper').textContent      = `Paper: ${fmt(nPaper)}`;
+  document.getElementById('kpi-n-edp').textContent        = `EDP: ${fmt(nEDP)}`;
+  document.getElementById('kpi-unsigned').textContent     = fmt(unsigned.length);
+  document.getElementById('kpi-unsigned-pct').textContent = total ? `${(unsigned.length/total*100).toFixed(1)}%` : '—%';
+  document.getElementById('kpi-signed').textContent       = fmt(signed.length);
+  document.getElementById('kpi-signed-pct').textContent   = total ? `${(signed.length/total*100).toFixed(1)}%` : '—%';
+
+  const avgDs = signed.length
+    ? (signed.reduce((s,r) => s + r[FDS], 0) / signed.length).toFixed(1) : '—';
+  const avgDu = unsigned.length
+    ? (unsigned.reduce((s,r) => s + (r[FDU]||0), 0) / unsigned.length).toFixed(1) : '—';
+
+  document.getElementById('kpi-avgdays').textContent    = avgDs;
+  document.getElementById('kpi-avg-un-big').textContent = avgDu;
+  document.getElementById('kpi-avg-unsigned').textContent = `เฉลี่ย ${avgDu} วัน`;
+
+  document.getElementById('unsigned-count-badge').textContent = `${fmt(unsigned.length)} รายการ`;
+  document.getElementById('signed-count-badge').textContent   = `${fmt(signed.length)} รายการ`;
+
+  renderCharts(unsigned, signed);
+  renderTable(data);
+}
+
+// ─── Charts ───────────────────────────────────────────────────────────────────
+function buildBuckets(records, fi, buckets) {
+  const sda = new Array(buckets.length).fill(0);
+  const paper = new Array(buckets.length).fill(0);
+  const edp  = new Array(buckets.length).fill(0);
+  records.forEach(r => {
+    const v = r[fi];
+    if (v === null || v === undefined) return;
+    const b = getBucket(v, buckets);
+    if      (r[FGR] === 0) sda[b]++;
+    else if (r[FGR] === 1) paper[b]++;
+    else                   edp[b]++;
+  });
+  return { sda, paper, edp };
+}
+
+const CHART_OPTS = {
+  responsive: true,
+  maintainAspectRatio: true,
+  interaction: { mode:'index', intersect:false },
+  plugins: {
+    legend: { position:'top', labels:{ font:{family:'Sarabun',size:12}, boxWidth:12, padding:10 } },
+    tooltip: {
+      callbacks: {
+        footer: items => `รวม: ${items.reduce((s,i)=>s+i.raw,0).toLocaleString('th-TH')} รายการ`
+      }
+    }
+  },
+  scales: {
+    x: { stacked:true, grid:{display:false}, ticks:{font:{family:'Sarabun',size:11}} },
+    y: { stacked:true, beginAtZero:true, grid:{color:'#f1f5f9'},
+         ticks:{font:{family:'Sarabun',size:11}, callback: v => v>=1000?(v/1000).toFixed(0)+'k':v} }
+  }
+};
+
+function renderCharts(unsigned, signed) {
+  const uB = buildBuckets(unsigned, FDU, U_BUCKETS);
+  const sB = buildBuckets(signed,   FDS, S_BUCKETS);
+
+  const mkDatasets = (b) => [
+    { label:'SDA',   data:b.sda,   backgroundColor:'#2563EB', borderRadius:3, stack:'a' },
+    { label:'Paper', data:b.paper, backgroundColor:'#D97706', borderRadius:3, stack:'a' },
+    { label:'EDP',   data:b.edp,   backgroundColor:'#059669', borderRadius:3, stack:'a' },
+  ];
+
+  if (chartU) chartU.destroy();
+  chartU = new Chart(document.getElementById('chart-unsigned'), {
+    type:'bar', data:{ labels:U_LABELS, datasets:mkDatasets(uB) }, options:CHART_OPTS
+  });
+
+  if (chartS) chartS.destroy();
+  chartS = new Chart(document.getElementById('chart-signed'), {
+    type:'bar', data:{ labels:S_LABELS, datasets:mkDatasets(sB) }, options:CHART_OPTS
+  });
+}
+
+// ─── Summary Table ────────────────────────────────────────────────────────────
+function renderTable(data) {
+  let groupFn, lvl;
+  if (!state.div)   { groupFn = r => DV[r[FDV]]; lvl = 'Division'; }
+  else if (!state.dept) { groupFn = r => DE[r[FDE]]; lvl = 'Department'; }
+  else if (!state.sect) { groupFn = r => SE[r[FSE]]; lvl = 'Section'; }
+  else              { groupFn = r => PL[r[FPL]]; lvl = 'Plant'; }
+  document.getElementById('table-level').textContent = lvl;
+
+  const groups = {};
+  data.forEach(r => {
+    const k = groupFn(r) || '(ไม่ระบุ)';
+    if (!groups[k]) groups[k] = { total:0, unSDA:0, unPaper:0, unEDP:0, signed:0, dsSum:0 };
+    const g = groups[k];
+    g.total++;
+    if (r[FDS] === null || r[FDS] === undefined) {
+      if      (r[FGR] === 0) g.unSDA++;
+      else if (r[FGR] === 1) g.unPaper++;
+      else                   g.unEDP++;
+    } else {
+      g.signed++;
+      g.dsSum += r[FDS];
+    }
+  });
+
+  const rows = Object.entries(groups)
+    .sort((a,b) => (b[1].unSDA+b[1].unPaper+b[1].unEDP) - (a[1].unSDA+a[1].unPaper+a[1].unEDP));
+
+  const bar = p => {
+    const col = p>=80 ? 'bg-green-500 text-green-600' : p>=50 ? 'bg-amber-400 text-amber-600' : 'bg-red-400 text-red-600';
+    const [bg, tc] = col.split(' ');
+    return `<div class="flex items-center gap-1.5 justify-end">
+      <div class="w-14 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+        <div class="h-full rounded-full ${bg}" style="width:${Math.min(p,100).toFixed(0)}%"></div>
+      </div>
+      <span class="font-semibold ${tc} tabular-nums w-12 text-right">${p.toFixed(1)}%</span>
+    </div>`;
+  };
+
+  document.getElementById('summary-table').innerHTML = rows.map(([name, g]) => {
+    const unsigned = g.unSDA + g.unPaper + g.unEDP;
+    const pct = g.total > 0 ? g.signed / g.total * 100 : 0;
+    const avg = g.signed > 0 ? (g.dsSum / g.signed).toFixed(1) : '—';
+    return `<tr class="border-b border-slate-100">
+      <td class="px-4 py-2.5 font-medium text-slate-800 max-w-xs truncate" title="${name}">${name}</td>
+      <td class="px-4 py-2.5 text-right text-slate-600 tabular-nums">${fmt(g.total)}</td>
+      <td class="px-4 py-2.5 text-right tabular-nums font-bold text-red-600">${fmt(unsigned)}</td>
+      <td class="px-4 py-2.5 text-right text-blue-600 tabular-nums">${fmt(g.unSDA)}</td>
+      <td class="px-4 py-2.5 text-right text-amber-600 tabular-nums">${fmt(g.unPaper)}</td>
+      <td class="px-4 py-2.5 text-right text-emerald-600 tabular-nums">${fmt(g.unEDP)}</td>
+      <td class="px-4 py-2.5 text-right text-green-600 tabular-nums">${fmt(g.signed)}</td>
+      <td class="px-4 py-2.5">${bar(pct)}</td>
+      <td class="px-4 py-2.5 text-right text-blue-700 tabular-nums font-medium">${avg}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ─── Events ───────────────────────────────────────────────────────────────────
+document.getElementById('f-div').addEventListener('change', e => {
+  state.div = e.target.value;
+  state.dept = ''; state.sect = ''; state.plant = '';
+  ['f-dept','f-sect','f-plant'].forEach(id => document.getElementById(id).value = '');
+  refreshDeptOptions(); refreshSectOptions(); refreshPlantOptions(); updateAll();
+});
+document.getElementById('f-dept').addEventListener('change', e => {
+  state.dept = e.target.value; state.sect = ''; state.plant = '';
+  ['f-sect','f-plant'].forEach(id => document.getElementById(id).value = '');
+  refreshSectOptions(); refreshPlantOptions(); updateAll();
+});
+document.getElementById('f-sect').addEventListener('change', e => {
+  state.sect = e.target.value; state.plant = '';
+  document.getElementById('f-plant').value = '';
+  refreshPlantOptions(); updateAll();
+});
+document.getElementById('f-plant').addEventListener('change', e => { state.plant = e.target.value; updateAll(); });
+document.getElementById('f-cust').addEventListener('change',  e => { state.cust  = e.target.value; updateAll(); });
+
+let siteTimer;
+document.getElementById('f-site').addEventListener('input', e => {
+  clearTimeout(siteTimer);
+  siteTimer = setTimeout(() => { state.site = e.target.value; updateAll(); }, 400);
+});
+document.getElementById('clear-site').addEventListener('click', () => {
+  document.getElementById('f-site').value = ''; state.site = ''; updateAll();
+});
+
+document.querySelectorAll('.grp-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.grp-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.grp = btn.dataset.grp;
+    updateAll();
+  });
+});
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  initFilters();
+  updateAll();
+  document.getElementById('loading').style.display = 'none';
+});
+</script>
+</body>
+</html>
